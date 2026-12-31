@@ -1,6 +1,5 @@
 package com.example.tkdot.ui
 
-import android.graphics.Bitmap
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -58,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import com.example.tkdot.editor.CANVAS_SIZES
 import com.example.tkdot.editor.EditorTool
 import com.example.tkdot.editor.EditorViewModel
+import com.example.tkdot.editor.GifEncoder
 import com.example.tkdot.editor.PixelDocument
 import com.example.tkdot.editor.TRANSPARENT
 import kotlinx.coroutines.Dispatchers
@@ -70,31 +70,35 @@ fun EditorScreen(editor: EditorViewModel) {
     val scope = rememberCoroutineScope()
     val snackbars = remember { SnackbarHostState() }
     var exportSnapshot by remember { mutableStateOf<PixelDocument?>(null) }
-    val exportPng = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
+    val exportGif = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/gif")) { uri ->
         val snapshot = exportSnapshot ?: editor.document
         exportSnapshot = null
         if (uri != null) scope.launch {
-            val success = withContext(Dispatchers.IO) {
+            val result = withContext(Dispatchers.IO) {
                 runCatching {
-                    val bitmap = Bitmap.createBitmap(
-                        snapshot.pixels.toIntArray(), snapshot.size, snapshot.size, Bitmap.Config.ARGB_8888,
-                    )
-                    try {
-                        context.contentResolver.openOutputStream(uri, "w")!!.use { output ->
-                            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
-                        }
-                    } finally {
-                        bitmap.recycle()
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "w")).use { output ->
+                        GifEncoder.write(snapshot, output)
                     }
-                }.isSuccess
+                }
             }
-            snackbars.showSnackbar(if (success) "透過PNGを保存しました" else "PNGの保存に失敗しました")
+            val message = result.fold(
+                onSuccess = { gif ->
+                    when {
+                        gif.quantized && gif.alphaReduced -> "GIFを保存しました（減色・半透明を変換）"
+                        gif.quantized -> "GIFを保存しました（256色に減色）"
+                        gif.alphaReduced -> "GIFを保存しました（半透明を変換）"
+                        else -> "GIFを保存しました"
+                    }
+                },
+                onFailure = { "GIFの保存に失敗しました" },
+            )
+            snackbars.showSnackbar(message)
         }
     }
 
     var zoom by remember(editor.document.size) { mutableIntStateOf(1) }
     var pan by remember(editor.document.size) { mutableStateOf(Offset.Zero) }
-    var showGrid by remember { mutableStateOf(true) }
+    var showGrid by remember { mutableStateOf(false) }
     var customColorDialog by remember { mutableStateOf(false) }
     var clearDialog by remember { mutableStateOf(false) }
     var resizeTo by remember { mutableStateOf<Int?>(null) }
@@ -127,7 +131,7 @@ fun EditorScreen(editor: EditorViewModel) {
                 },
                 onExport = {
                     exportSnapshot = editor.document
-                    exportPng.launch("TKdot-${editor.document.size}x${editor.document.size}.png")
+                    exportGif.launch("TKdot-${editor.document.size}x${editor.document.size}.gif")
                 },
             )
 
@@ -233,7 +237,7 @@ private fun Header(size: Int, onSizeSelected: (Int) -> Unit, onExport: () -> Uni
                 }
             }
         }
-        Button(onClick = onExport) { Text("PNG保存") }
+        Button(onClick = onExport) { Text("GIF保存") }
     }
 }
 
