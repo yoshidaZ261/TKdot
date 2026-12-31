@@ -135,15 +135,15 @@ fun PixelCanvas(
                 val cell = Cell(x, y)
                 val topLeft = board.topLeft(cell)
                 val argb = document[cell]
-                val checker = if ((x + y) % 2 == 0) Color(0xFFD7DFE3) else Color(0xFFABB9C0)
-                drawRect(checker, topLeft, Size(tile + 0.5f, tile + 0.5f))
+                // White is a display background only; transparent pixels stay transparent in the document.
+                drawRect(Color.White, topLeft, Size(tile + 0.5f, tile + 0.5f))
                 if (argb != TRANSPARENT) {
                     drawRect(Color(argb), topLeft, Size(tile + 0.5f, tile + 0.5f))
                 }
             }
         }
         if (showGrid) {
-            val gridColor = Color(0x50111820)
+            val gridColor = Color(0x30111820)
             for (i in 0..document.size) {
                 val distance = i * tile
                 drawLine(
